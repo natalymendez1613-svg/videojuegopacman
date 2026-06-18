@@ -1,0 +1,1099 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>PAC-MAN BOGOTÁ | Retro 80s</title>
+
+  <!-- Bootstrap 5 para la UI exterior (HUD, paneles) -->
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" />
+
+  <style>
+    /* =========================================================
+       VARIABLES DE DISEÑO — estética pixel-art años 80
+       ========================================================= */
+    :root {
+      --bg-main:      #000000;   /* fondo negro arcade */
+      --color-wall:   #1a1aff;   /* azul clásico PAC-MAN */
+      --color-dot:    #ffb8ae;   /* color de los puntos */
+      --color-text:   #ffffff;
+      --color-accent: #ffff00;   /* amarillo PAC-MAN */
+      --color-hud:    #00ccff;
+      --font-arcade:  'Courier New', monospace;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      background: var(--bg-main);
+      color: var(--color-text);
+      font-family: var(--font-arcade);
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+    }
+
+    /* ── Header tipo marquesina arcade ── */
+    #arcade-header {
+      width: 100%;
+      background: #000;
+      border-bottom: 2px solid var(--color-wall);
+      padding: 10px 0 6px;
+      text-align: center;
+      letter-spacing: 4px;
+    }
+    #arcade-header h1 {
+      font-size: clamp(1.2rem, 4vw, 2rem);
+      color: var(--color-accent);
+      text-shadow: 0 0 8px var(--color-accent);
+      animation: blink-title 2s step-start infinite;
+    }
+    #arcade-header small {
+      color: var(--color-hud);
+      font-size: 0.65rem;
+      letter-spacing: 2px;
+    }
+    @keyframes blink-title {
+      50% { opacity: 0.4; }
+    }
+
+    /* ── LAYOUT: dos columnas lado a lado ── */
+    #main-layout {
+      display: flex;
+      justify-content: center;
+      align-items: flex-start;
+      gap: 18px;
+      padding: 12px 14px 24px;
+      width: 100%;
+      max-width: 860px;
+      margin: 0 auto;
+    }
+
+    /* ── PANEL LATERAL: botones + info + tabla ── */
+    #side-panel {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      width: 160px;
+      flex-shrink: 0;
+      padding-top: 2px;
+    }
+
+    /* ── COLUMNA CANVAS: HUD + canvas ── */
+    #game-col {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 6px;
+      flex: 0 0 auto;
+    }
+
+    /* ── HUD en grid 2x2 ── */
+    #hud {
+      width: 100%;
+      display: grid;
+      grid-template-columns: 1fr 1fr 1fr 1fr;
+      padding: 5px 6px;
+      font-size: 0.7rem;
+      letter-spacing: 1px;
+      color: var(--color-hud);
+      border: 1px solid #1a1aff55;
+      background: #000d1a;
+      text-align: center;
+      gap: 2px;
+    }
+    #hud div { display: flex; flex-direction: column; gap: 2px; }
+    #hud .lbl { font-size: 0.58rem; color: #447; }
+    #hud span { color: var(--color-accent); font-size: 0.78rem; }
+
+    /* ── Canvas ── */
+    #gameCanvas {
+      display: block;
+      border: 3px solid var(--color-wall);
+      box-shadow: 0 0 18px var(--color-wall), 0 0 36px #0000aa33;
+      image-rendering: pixelated;
+      background: #000;
+    }
+
+    /* ── Wrap relativo para overlay sobre el canvas ── */
+    #canvas-wrap {
+      position: relative;
+      line-height: 0;
+    }
+
+    /* ── OVERLAY: cubre exactamente el canvas con inset:0 ── */
+    #overlay {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 14px;
+      background: rgba(0,0,0,0.75);
+      z-index: 20;
+    }
+    #overlay.hidden { display: none; }
+    #overlay h2 {
+      font-size: clamp(1.1rem, 2.5vw, 1.7rem);
+      color: var(--color-accent);
+      text-shadow: 0 0 10px var(--color-accent);
+      letter-spacing: 5px;
+      animation: blink-title 1s step-start infinite;
+      text-align: center;
+    }
+    #overlay p {
+      color: var(--color-hud);
+      font-size: 0.72rem;
+      letter-spacing: 2px;
+      text-align: center;
+      padding: 0 12px;
+    }
+
+    /* ── Botones arcade ── */
+    .btn-arcade {
+      background: transparent;
+      border: 2px solid var(--color-accent);
+      color: var(--color-accent);
+      font-family: var(--font-arcade);
+      font-size: 0.75rem;
+      letter-spacing: 2px;
+      padding: 7px 10px;
+      cursor: pointer;
+      transition: background 0.12s, color 0.12s;
+      width: 100%;
+      text-align: center;
+    }
+    .btn-arcade:hover, .btn-arcade:focus {
+      background: var(--color-accent);
+      color: #000;
+      outline: none;
+    }
+    /* Botón dentro del overlay: ancho auto */
+    #overlay .btn-arcade { width: auto; padding: 8px 28px; font-size: 0.8rem; }
+
+    /* ── Bloque de info ── */
+    .ctrl-block {
+      border: 1px solid #1a1aff33;
+      background: #000d1a;
+      padding: 8px 10px;
+      font-size: 0.6rem;
+      color: #446;
+      letter-spacing: 1px;
+      line-height: 1.9;
+    }
+    .ctrl-block strong {
+      color: var(--color-hud);
+      display: block;
+      margin-bottom: 3px;
+      font-size: 0.62rem;
+      letter-spacing: 2px;
+    }
+    kbd {
+      background: #0a0a22;
+      color: var(--color-hud);
+      border: 1px solid #2a2a5e;
+      padding: 1px 3px;
+      border-radius: 2px;
+      font-family: var(--font-arcade);
+      font-size: 0.58rem;
+    }
+
+    /* ── Tabla ── */
+    #score-table {
+      color: var(--color-hud);
+      font-size: 0.6rem;
+      letter-spacing: 1px;
+      border-color: #1a1aff22 !important;
+      width: 100%;
+      margin: 0 !important;
+    }
+    #score-table th {
+      color: var(--color-accent) !important;
+      background: #000d1a !important;
+      border-color: #1a1aff22 !important;
+      font-size: 0.58rem;
+      padding: 4px !important;
+    }
+    #score-table td {
+      background: #000 !important;
+      border-color: #1a1aff11 !important;
+      padding: 4px !important;
+    }
+
+    .dot-anim { animation: blink-title 0.8s step-start infinite; }
+
+    /* ── Responsive: apilado en móvil ── */
+    @media (max-width: 640px) {
+      #main-layout { flex-direction: column; align-items: center; gap: 10px; padding: 8px; }
+      #side-panel { width: 100%; flex-direction: row; flex-wrap: wrap; }
+      #side-panel > * { flex: 1 1 45%; }
+      .ctrl-block { font-size: 0.58rem; }
+    }
+  </style>
+</head>
+<body>
+
+<!-- MARQUESINA -->
+<div id="arcade-header">
+  <h1>● PAC-MAN BOGOTÁ ●</h1>
+  <small>RETRO 80s EDITION &nbsp;|&nbsp; GRUPO DEVGAMES CO</small>
+</div>
+
+<!-- LAYOUT PRINCIPAL: panel lateral + canvas -->
+<div id="main-layout">
+
+  <!-- ── PANEL LATERAL IZQUIERDO ── -->
+  <div id="side-panel">
+
+    <button class="btn-arcade" id="btn-start">▶ INICIO</button>
+    <button class="btn-arcade" id="btn-pause">⏸ PAUSA</button>
+    <button class="btn-arcade" id="btn-reset">↺ REINICIAR</button>
+
+    <div class="ctrl-block">
+      <strong>CONTROLES</strong>
+      <kbd>↑</kbd><kbd>↓</kbd><kbd>←</kbd><kbd>→</kbd> MOVER<br/>
+      <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> ALT.<br/>
+      <kbd>P</kbd> PAUSA / CONTINUAR
+    </div>
+
+    <div class="ctrl-block">
+      <strong>PUNTOS</strong>
+      <span class="dot-anim" style="color:#ffb8ae">●</span> DOT = 10 pts<br/>
+      <span style="color:#fff">●</span> POWER = 50 pts<br/>
+      <span style="color:#00ffcc">👻</span> FAN. ×200 combo
+    </div>
+
+    <table id="score-table" class="table table-dark table-sm table-bordered text-center">
+      <thead><tr><th>#</th><th>PLAYER</th><th>SCORE</th></tr></thead>
+      <tbody id="hi-body">
+        <tr><td>1</td><td>CPU</td><td>0</td></tr>
+      </tbody>
+    </table>
+
+  </div>
+
+  <!-- ── COLUMNA CENTRAL: HUD + CANVAS ── -->
+  <div id="game-col">
+
+    <div id="hud">
+      <div><span class="lbl">SCORE</span><span id="score-display">0</span></div>
+      <div><span class="lbl">NIVEL</span><span id="level-display">1</span></div>
+      <div><span class="lbl">VIDAS</span><span id="lives-display">●●●</span></div>
+      <div><span class="lbl">HIGH</span><span id="hi-display">0</span></div>
+    </div>
+
+    <!-- Canvas con overlay superpuesto -->
+    <div id="canvas-wrap">
+      <canvas id="gameCanvas"></canvas>
+      <div id="overlay">
+        <h2 id="overlay-title">PAC-MAN</h2>
+        <p id="overlay-msg">PRESIONA INICIO PARA JUGAR</p>
+        <button class="btn-arcade" id="btn-overlay">▶ JUGAR</button>
+      </div>
+    </div>
+
+    <p style="font-size:0.52rem;color:#2a2a4a;letter-spacing:1px;margin-top:2px;">
+      DEVGAMES BOGOTÁ — CANVAS API + VANILLA JS
+    </p>
+  </div>
+
+</div><!-- /main-layout -->
+
+<!-- Bootstrap JS -->
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+
+<script>
+/* ==========================================================================
+   PAC-MAN ENGINE — MOTOR DE JUEGO COMPLETO
+   Autor: DevGames Bogotá
+   Arquitectura: Canvas 2D API, Vanilla JS, sin dependencias de juego
+   ========================================================================== */
+
+/* ─────────────────────────────────────────────
+   1. MAPA DEL LABERINTO
+   Cada celda es un número:
+     0 = pasillo con DOT (punto pequeño)
+     1 = PARED
+     2 = pasillo VACÍO (sin punto, ya comido)
+     3 = POWER PELLET (bola grande energizante)
+     4 = casa de fantasmas (celda libre especial)
+   El mapa se dibuja celda a celda en el canvas.
+   ──────────────────────────────────────────── */
+const BASE_MAP = [
+  [1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1],
+  [1,3,0,0,0,0,0,0,0,0,1,0,0,0,0,0,0,0,0,3,1],
+  [1,0,1,1,0,1,1,1,0,1,1,1,0,1,1,1,0,1,1,0,1],
+  [1,0,1,1,0,1,1,1,0,1,1,1,0,1,1,1,0,1,1,0,1],
+  [1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1],
+  [1,0,1,1,0,1,0,1,1,1,1,1,1,1,0,1,0,1,1,0,1],
+  [1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1],
+  [1,1,1,1,0,1,1,1,2,2,2,2,2,1,1,1,0,1,1,1,1],
+  [1,1,1,1,0,1,2,2,2,2,2,2,2,2,2,1,0,1,1,1,1],
+  [1,1,1,1,0,1,2,1,1,4,4,4,1,1,2,1,0,1,1,1,1],
+  [2,2,2,2,0,2,2,1,4,4,4,4,4,1,2,2,0,2,2,2,2],
+  [1,1,1,1,0,1,2,1,1,1,1,1,1,1,2,1,0,1,1,1,1],
+  [1,1,1,1,0,1,2,2,2,2,2,2,2,2,2,1,0,1,1,1,1],
+  [1,1,1,1,0,1,2,1,1,1,1,1,1,1,2,1,0,1,1,1,1],
+  [1,0,0,0,0,0,0,0,0,0,1,0,0,0,0,0,0,0,0,0,1],
+  [1,0,1,1,0,1,1,1,0,1,1,1,0,1,1,1,0,1,1,0,1],
+  [1,3,0,1,0,0,0,0,0,0,2,0,0,0,0,0,0,1,0,3,1],
+  [1,1,0,1,0,1,0,1,1,1,1,1,1,1,0,1,0,1,0,1,1],
+  [1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1],
+  [1,0,1,1,1,1,1,1,0,1,1,1,0,1,1,1,1,1,1,0,1],
+  [1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1],
+  [1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1],
+];
+
+/* Dimensiones derivadas del mapa */
+const COLS = BASE_MAP[0].length;  // 21 columnas
+const ROWS = BASE_MAP.length;     // 22 filas
+
+/* Tamaño de cada celda en píxeles — se recalcula en resize */
+let CELL = 22;
+
+/* ─────────────────────────────────────────────
+   2. REFERENCIAS AL DOM Y CANVAS
+   ──────────────────────────────────────────── */
+const canvas  = document.getElementById('gameCanvas');
+const ctx     = canvas.getContext('2d');
+const overlay = document.getElementById('overlay');
+const oTitle  = document.getElementById('overlay-title');
+const oMsg    = document.getElementById('overlay-msg');
+// btn-overlay: botón dentro del canvas overlay
+
+/* ─────────────────────────────────────────────
+   3. ESTADO GLOBAL DEL JUEGO
+   Variables que controlan toda la partida
+   ──────────────────────────────────────────── */
+let gameMap;          // copia del mapa actual (se modifica al comer puntos)
+let score  = 0;       // puntuación actual
+let hiScore = 0;      // récord de sesión
+let lives  = 3;       // vidas restantes
+let level  = 1;       // nivel actual (aumenta velocidad)
+let totalDots = 0;    // puntos totales en el mapa (para detectar nivel ganado)
+let dotsEaten = 0;    // puntos comidos
+let gameState = 'idle'; // 'idle' | 'playing' | 'paused' | 'dead' | 'win' | 'gameover'
+let animId;           // ID del requestAnimationFrame (para cancelarlo)
+let lastTime = 0;     // timestamp del último frame
+let powerTimer = 0;   // contador de tiempo en modo PODER (ms)
+const POWER_DURATION = 8000; // duración del modo poder: 8 segundos
+
+/* ─────────────────────────────────────────────
+   4. PAC-MAN — OBJETO JUGADOR
+   Posición en píxeles (px,py), dirección actual,
+   dirección deseada (el jugador puede "pre-girar")
+   ──────────────────────────────────────────── */
+let pac = {
+  px: 0, py: 0,         // posición en píxeles (centro)
+  dx: 0, dy: 0,         // dirección actual (delta x, y)
+  nextDx: 0, nextDy: 0, // dirección solicitada por el jugador
+  speed: 2,             // píxeles por frame
+  mouthAngle: 0.25,     // ángulo de la boca (en fracciones de PI)
+  mouthDir: 1,          // abre (+) o cierra (-) la boca
+  col: 10, row: 16,     // celda de inicio en el mapa
+};
+
+/* ─────────────────────────────────────────────
+   5. FANTASMAS — ARRAY DE OBJETOS
+   Cada fantasma tiene:
+   - nombre, color, posición, dirección, modo (chase/scatter/frightened/eaten)
+   - targetCol/Row: celda objetivo en modo CHASE
+   - scatterCol/Row: esquina de dispersión en modo SCATTER
+   ──────────────────────────────────────────── */
+const GHOST_COLORS = {
+  blinky: '#ff0000',  // rojo — persigue directamente a PAC-MAN
+  pinky:  '#ffb8ff',  // rosa — apunta 4 celdas adelante de PAC-MAN
+  inky:   '#00ffff',  // cian — comportamiento en V usando Blinky como pivote
+  clyde:  '#ffb852',  // naranja — alterna entre perseguir y huir
+};
+
+let ghosts = [];
+
+/* Función que crea o reinicia los 4 fantasmas */
+function initGhosts() {
+  ghosts = [
+    { name:'blinky', color:GHOST_COLORS.blinky, col:10,row:9,  px:0,py:0, dx:0, dy:-1, mode:'chase',     scatterCol:18,scatterRow:1,  timer:0 },
+    { name:'pinky',  color:GHOST_COLORS.pinky,  col:9, row:10, px:0,py:0, dx:-1,dy:0,  mode:'scatter',   scatterCol:2, scatterRow:1,  timer:2000 },
+    { name:'inky',   color:GHOST_COLORS.inky,   col:10,row:10, px:0,py:0, dx:1, dy:0,  mode:'scatter',   scatterCol:18,scatterRow:20, timer:4000 },
+    { name:'clyde',  color:GHOST_COLORS.clyde,  col:11,row:10, px:0,py:0, dx:1, dy:0,  mode:'scatter',   scatterCol:2, scatterRow:20, timer:6000 },
+  ];
+  // Inicializamos posiciones en píxeles desde su celda de mapa
+  ghosts.forEach(g => {
+    g.px = g.col * CELL + CELL/2;
+    g.py = g.row * CELL + CELL/2;
+  });
+}
+
+/* ─────────────────────────────────────────────
+   6. INICIALIZACIÓN / REINICIO DEL MAPA
+   Copia profunda del mapa base y cuenta los puntos
+   ──────────────────────────────────────────── */
+function initMap() {
+  // Clonamos el mapa para no modificar el original
+  gameMap = BASE_MAP.map(row => [...row]);
+
+  // Contamos todos los puntos (0 = dot, 3 = power pellet)
+  totalDots = 0;
+  dotsEaten = 0;
+  gameMap.forEach(row => row.forEach(cell => {
+    if (cell === 0 || cell === 3) totalDots++;
+  }));
+}
+
+/* ─────────────────────────────────────────────
+   7. INICIALIZACIÓN DE PAC-MAN
+   Posición de spawn y reset de dirección
+   ──────────────────────────────────────────── */
+function initPac() {
+  pac.col  = 10; pac.row  = 16;
+  pac.px   = pac.col * CELL + CELL/2;
+  pac.py   = pac.row * CELL + CELL/2;
+  pac.dx   = 0;  pac.dy  = 0;
+  pac.nextDx = 0; pac.nextDy = 0;
+  pac.mouthAngle = 0.25;
+  pac.mouthDir   = 1;
+  pac.speed      = 2 + (level - 1) * 0.3; // velocidad crece con el nivel
+}
+
+/* ─────────────────────────────────────────────
+   8. FUNCIÓN PRINCIPAL startGame
+   ──────────────────────────────────────────── */
+function startGame() {
+  score    = 0;
+  lives    = 3;
+  level    = 1;
+  powerTimer = 0;
+
+  initMap();
+  initPac();
+  initGhosts();
+  updateHUD();
+
+  gameState = 'playing';
+  overlay.classList.add('hidden');
+
+  // Cancelamos cualquier loop previo y arrancamos uno nuevo
+  if (animId) cancelAnimationFrame(animId);
+  lastTime = performance.now();
+  animId = requestAnimationFrame(gameLoop);
+}
+
+/* ─────────────────────────────────────────────
+   9. LOOP PRINCIPAL DEL JUEGO
+   Se ejecuta ~60 veces por segundo gracias a rAF.
+   Patron: delta time para movimiento independiente del FPS.
+   ──────────────────────────────────────────── */
+function gameLoop(timestamp) {
+  if (gameState !== 'playing') return;
+
+  // Calculamos delta time (ms desde el último frame)
+  const dt = timestamp - lastTime;
+  lastTime  = timestamp;
+
+  update(dt);  // 1. Lógica
+  render();    // 2. Dibujo
+
+  animId = requestAnimationFrame(gameLoop);
+}
+
+/* ─────────────────────────────────────────────
+   10. UPDATE — toda la lógica por frame
+   ──────────────────────────────────────────── */
+function update(dt) {
+  // -- Actualizar modo PODER --
+  if (powerTimer > 0) {
+    powerTimer -= dt;
+    if (powerTimer <= 0) {
+      powerTimer = 0;
+      // Devolvemos a los fantasmas a modo normal
+      ghosts.forEach(g => {
+        if (g.mode === 'frightened') g.mode = 'chase';
+      });
+    }
+  }
+
+  movePac(dt);
+  checkDotCollision();
+  ghosts.forEach(g => moveGhost(g, dt));
+  checkGhostCollision();
+  checkWinCondition();
+}
+
+/* ─────────────────────────────────────────────
+   11. MOVIMIENTO DE PAC-MAN
+   PAC-MAN se mueve en píxeles pero "snap" a
+   la cuadrícula cuando está centrado en una celda,
+   lo que permite verificar colisión con paredes.
+   ──────────────────────────────────────────── */
+function movePac(dt) {
+  const speed = pac.speed;
+
+  // ¿Podemos cambiar de dirección? Solo cuando PAC-MAN está
+  // alineado con el centro de su celda (tolerancia de ±speed píxeles)
+  const cx = pac.col * CELL + CELL / 2;
+  const cy = pac.row * CELL + CELL / 2;
+  const aligned = Math.abs(pac.px - cx) < speed && Math.abs(pac.py - cy) < speed;
+
+  if (aligned) {
+    // Alineamos exactamente al centro para evitar deriva
+    pac.px = cx; pac.py = cy;
+
+    // Intentamos aplicar la dirección solicitada por el jugador
+    if (pac.nextDx !== 0 || pac.nextDy !== 0) {
+      const nc = pac.col + pac.nextDx;
+      const nr = pac.row + pac.nextDy;
+      if (isWalkable(nr, nc)) {
+        pac.dx = pac.nextDx;
+        pac.dy = pac.nextDy;
+      }
+    }
+
+    // Actualizamos la celda actual de PAC-MAN
+    pac.col = Math.round((pac.px - CELL/2) / CELL);
+    pac.row = Math.round((pac.py - CELL/2) / CELL);
+
+    // ¿Puede seguir en la dirección actual?
+    const nextCol = pac.col + pac.dx;
+    const nextRow = pac.row + pac.dy;
+    if (!isWalkable(nextRow, nextCol)) {
+      pac.dx = 0; pac.dy = 0; // choca con pared → se detiene
+    }
+  }
+
+  // Mover en píxeles
+  pac.px += pac.dx * speed;
+  pac.py += pac.dy * speed;
+
+  // Túnel lateral: si sale por la izquierda, aparece por la derecha
+  if (pac.px < 0)              pac.px = COLS * CELL;
+  if (pac.px > COLS * CELL)    pac.px = 0;
+
+  // Animar boca
+  pac.mouthAngle += 0.04 * pac.mouthDir;
+  if (pac.mouthAngle >= 0.3) pac.mouthDir = -1;
+  if (pac.mouthAngle <= 0)   pac.mouthDir =  1;
+}
+
+/* ─────────────────────────────────────────────
+   12. COMER PUNTOS — colisión con dots/power pellets
+   ──────────────────────────────────────────── */
+function checkDotCollision() {
+  const c = Math.floor(pac.px / CELL);
+  const r = Math.floor(pac.py / CELL);
+  if (r < 0 || r >= ROWS || c < 0 || c >= COLS) return;
+
+  const cell = gameMap[r][c];
+
+  if (cell === 0) {
+    // Punto normal: 10 puntos
+    gameMap[r][c] = 2; // marcamos como comido
+    score += 10;
+    dotsEaten++;
+    updateHUD();
+  } else if (cell === 3) {
+    // Power Pellet: 50 puntos + activa modo PODER
+    gameMap[r][c] = 2;
+    score += 50;
+    dotsEaten++;
+    powerTimer = POWER_DURATION;
+    // Todos los fantasmas en modo asustado
+    ghosts.forEach(g => {
+      if (g.mode !== 'eaten') g.mode = 'frightened';
+    });
+    updateHUD();
+  }
+}
+
+/* ─────────────────────────────────────────────
+   13. MOVIMIENTO DE FANTASMAS
+   Implementa el AI clásico de PAC-MAN:
+   - CHASE: cada fantasma tiene su propia lógica
+   - SCATTER: van a su esquina asignada
+   - FRIGHTENED: se mueven aleatoriamente y huyen
+   - EATEN: corren de vuelta a la casa
+   ──────────────────────────────────────────── */
+function moveGhost(g, dt) {
+  const speed = (g.mode === 'frightened') ? 1.2 : (g.mode === 'eaten' ? 3.5 : 1.8 + (level-1)*0.2);
+
+  // Cada N ms salimos de SCATTER y pasamos a CHASE
+  g.timer = (g.timer || 0) + dt;
+
+  // Determinar celda objetivo según modo
+  let targetCol, targetRow;
+
+  if (g.mode === 'frightened') {
+    // Movimiento aleatorio
+    targetCol = Math.floor(Math.random() * COLS);
+    targetRow = Math.floor(Math.random() * ROWS);
+  } else if (g.mode === 'scatter') {
+    targetCol = g.scatterCol;
+    targetRow = g.scatterRow;
+    // Después de 7 segundos, modo chase
+    if (g.timer > 7000) { g.mode = 'chase'; g.timer = 0; }
+  } else if (g.mode === 'eaten') {
+    // Objetivo: casa de fantasmas
+    targetCol = 10; targetRow = 10;
+    if (Math.abs(g.px - targetCol*CELL - CELL/2) < 4 &&
+        Math.abs(g.py - targetRow*CELL - CELL/2) < 4) {
+      g.mode = 'scatter'; g.timer = 0; // resucitado
+    }
+  } else {
+    // CHASE — cada fantasma con su personalidad
+    targetCol = pac.col;
+    targetRow = pac.row;
+
+    if (g.name === 'pinky') {
+      // Pinky apunta 4 celdas adelante de PAC-MAN
+      targetCol = pac.col + pac.dx * 4;
+      targetRow = pac.row + pac.dy * 4;
+    } else if (g.name === 'inky') {
+      // Inky usa a Blinky como pivote: refleja 2 celdas adelante
+      const blinky = ghosts.find(x => x.name === 'blinky');
+      const pivot_c = pac.col + pac.dx * 2;
+      const pivot_r = pac.row + pac.dy * 2;
+      targetCol = pivot_c * 2 - (blinky ? blinky.col : pivot_c);
+      targetRow = pivot_r * 2 - (blinky ? blinky.row : pivot_r);
+    } else if (g.name === 'clyde') {
+      // Clyde: si está lejos persigue, si está cerca va a su esquina
+      const dist = Math.hypot(g.col - pac.col, g.row - pac.row);
+      if (dist < 8) { targetCol = g.scatterCol; targetRow = g.scatterRow; }
+    }
+  }
+
+  // Clampeamos el target al mapa
+  targetCol = Math.max(0, Math.min(COLS-1, targetCol));
+  targetRow = Math.max(0, Math.min(ROWS-1, targetRow));
+
+  // Alineación a celda para decisiones de dirección
+  const gx = g.col * CELL + CELL/2;
+  const gy = g.row * CELL + CELL/2;
+  const aligned = Math.abs(g.px - gx) < speed + 0.5 && Math.abs(g.py - gy) < speed + 0.5;
+
+  if (aligned) {
+    g.px = gx; g.py = gy;
+
+    // BFS / greedy: de todas las direcciones posibles, elegir la que acerca al objetivo
+    const dirs = [{dx:0,dy:-1},{dx:0,dy:1},{dx:-1,dy:0},{dx:1,dy:0}];
+    let best = null, bestDist = Infinity;
+
+    dirs.forEach(d => {
+      // No puede girar 180° (no puede ir hacia atrás)
+      if (d.dx === -g.dx && d.dy === -g.dy) return;
+      const nc = g.col + d.dx;
+      const nr = g.row + d.dy;
+      if (!isWalkable(nr, nc) && !(gameMap[nr]?.[nc] === 4)) return;
+      const dist = Math.hypot(nc - targetCol, nr - targetRow);
+      if (dist < bestDist) { bestDist = dist; best = d; }
+    });
+
+    if (best) { g.dx = best.dx; g.dy = best.dy; }
+
+    // Actualizar celda
+    g.col = Math.round((g.px - CELL/2) / CELL);
+    g.row = Math.round((g.py - CELL/2) / CELL);
+  }
+
+  g.px += g.dx * speed;
+  g.py += g.dy * speed;
+
+  // Túnel
+  if (g.px < 0)           g.px = COLS * CELL;
+  if (g.px > COLS * CELL) g.px = 0;
+}
+
+/* ─────────────────────────────────────────────
+   14. COLISIÓN PAC-MAN ↔ FANTASMAS
+   Radio de colisión = CELL/2 - 2 píxeles
+   ──────────────────────────────────────────── */
+let eatCombo = 0; // combo de fantasmas comidos con un power pellet
+
+function checkGhostCollision() {
+  const radius = CELL / 2 - 2;
+
+  ghosts.forEach(g => {
+    const dist = Math.hypot(pac.px - g.px, pac.py - g.py);
+    if (dist < radius + CELL/2 - 4) {
+      if (g.mode === 'frightened') {
+        // ¡PAC-MAN come al fantasma!
+        eatCombo++;
+        score += 200 * eatCombo; // 200, 400, 800, 1600...
+        g.mode = 'eaten';
+        updateHUD();
+      } else if (g.mode !== 'eaten') {
+        // ¡PAC-MAN toca un fantasma normal → pierde vida!
+        loseLife();
+      }
+    }
+  });
+}
+
+/* ─────────────────────────────────────────────
+   15. PERDER UNA VIDA
+   ──────────────────────────────────────────── */
+function loseLife() {
+  lives--;
+  updateHUD();
+
+  if (lives <= 0) {
+    gameOver();
+  } else {
+    // Reseteamos posiciones sin borrar el mapa
+    gameState = 'paused';
+    setTimeout(() => {
+      initPac();
+      initGhosts();
+      powerTimer = 0;
+      gameState = 'playing';
+      lastTime = performance.now();
+      animId = requestAnimationFrame(gameLoop);
+    }, 1200);
+  }
+}
+
+/* ─────────────────────────────────────────────
+   16. GAME OVER
+   ──────────────────────────────────────────── */
+function gameOver() {
+  gameState = 'gameover';
+  if (score > hiScore) hiScore = score;
+  updateHUD();
+  updateHiTable();
+
+  oTitle.textContent = 'GAME OVER';
+  oMsg.textContent   = `SCORE: ${score}`;
+  document.getElementById('btn-overlay').textContent = '▶ JUGAR DE NUEVO';
+  overlay.classList.remove('hidden');
+}
+
+/* ─────────────────────────────────────────────
+   17. CONDICIÓN DE VICTORIA
+   ──────────────────────────────────────────── */
+function checkWinCondition() {
+  if (dotsEaten >= totalDots) {
+    level++;
+    initMap();
+    initPac();
+    initGhosts();
+    powerTimer = 0;
+    eatCombo = 0;
+    updateHUD();
+    // Breve pausa antes del siguiente nivel
+    gameState = 'paused';
+    oTitle.textContent = `¡NIVEL ${level}!`;
+    oMsg.textContent   = 'PREPARANDO...';
+    overlay.classList.remove('hidden');
+    setTimeout(() => {
+      overlay.classList.add('hidden');
+      gameState = 'playing';
+      lastTime = performance.now();
+      animId = requestAnimationFrame(gameLoop);
+    }, 2000);
+  }
+}
+
+/* ─────────────────────────────────────────────
+   18. UTILIDAD: ¿Es caminable la celda (r, c)?
+   ──────────────────────────────────────────── */
+function isWalkable(r, c) {
+  if (r < 0 || r >= ROWS || c < 0 || c >= COLS) return false;
+  const cell = gameMap[r][c];
+  return cell !== 1; // todo menos pared es caminable
+}
+
+/* ─────────────────────────────────────────────
+   19. RENDER — dibuja TODO en el canvas cada frame
+   ──────────────────────────────────────────── */
+function render() {
+  // Limpiamos el canvas
+  ctx.fillStyle = '#000';
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+  drawMap();
+  drawPac();
+  ghosts.forEach(drawGhost);
+}
+
+/* ─────────────────────────────────────────────
+   20. DIBUJAR EL MAPA
+   Recorremos cada celda y dibujamos según su tipo
+   ──────────────────────────────────────────── */
+function drawMap() {
+  for (let r = 0; r < ROWS; r++) {
+    for (let c = 0; c < COLS; c++) {
+      const x = c * CELL;
+      const y = r * CELL;
+      const cell = gameMap[r][c];
+
+      if (cell === 1) {
+        // PARED — rectángulo azul con borde más claro
+        ctx.fillStyle = '#1a1aff';
+        ctx.fillRect(x, y, CELL, CELL);
+        ctx.strokeStyle = '#5555ff';
+        ctx.lineWidth = 1;
+        ctx.strokeRect(x + 0.5, y + 0.5, CELL - 1, CELL - 1);
+
+      } else if (cell === 0) {
+        // DOT — punto pequeño centrado
+        ctx.fillStyle = '#ffb8ae';
+        ctx.beginPath();
+        ctx.arc(x + CELL/2, y + CELL/2, CELL * 0.1, 0, Math.PI * 2);
+        ctx.fill();
+
+      } else if (cell === 3) {
+        // POWER PELLET — parpadea con el tiempo
+        const blink = Math.floor(Date.now() / 300) % 2 === 0;
+        if (blink) {
+          ctx.fillStyle = '#ffffff';
+          ctx.beginPath();
+          ctx.arc(x + CELL/2, y + CELL/2, CELL * 0.25, 0, Math.PI * 2);
+          ctx.fill();
+        }
+
+      } else if (cell === 4) {
+        // CASA DE FANTASMAS — fondo gris oscuro
+        ctx.fillStyle = '#111';
+        ctx.fillRect(x, y, CELL, CELL);
+      }
+    }
+  }
+}
+
+/* ─────────────────────────────────────────────
+   21. DIBUJAR PAC-MAN
+   Un arco con boca animada, rotado según dirección
+   ──────────────────────────────────────────── */
+function drawPac() {
+  const x = pac.px;
+  const y = pac.py;
+  const r = CELL / 2 - 1;
+
+  // Calculamos el ángulo de rotación según la dirección
+  let angle = 0;
+  if      (pac.dx ===  1) angle = 0;
+  else if (pac.dx === -1) angle = Math.PI;
+  else if (pac.dy === -1) angle = -Math.PI / 2;
+  else if (pac.dy ===  1) angle = Math.PI / 2;
+
+  const mouth = pac.mouthAngle * Math.PI;
+
+  ctx.fillStyle = '#ffff00';
+  ctx.beginPath();
+  ctx.moveTo(x, y);
+  ctx.arc(x, y, r, angle + mouth, angle + Math.PI * 2 - mouth);
+  ctx.closePath();
+  ctx.fill();
+
+  // Ojo
+  const eyeX = x + Math.cos(angle - Math.PI/3) * r * 0.55;
+  const eyeY = y + Math.sin(angle - Math.PI/3) * r * 0.55;
+  ctx.fillStyle = '#000';
+  ctx.beginPath();
+  ctx.arc(eyeX, eyeY, r * 0.12, 0, Math.PI * 2);
+  ctx.fill();
+}
+
+/* ─────────────────────────────────────────────
+   22. DIBUJAR UN FANTASMA
+   Cuerpo redondeado + ojos + color según modo
+   ──────────────────────────────────────────── */
+function drawGhost(g) {
+  const x  = g.px;
+  const y  = g.py;
+  const r  = CELL / 2 - 1;
+
+  // Color según modo
+  let color;
+  if (g.mode === 'frightened') {
+    // Parpadeo azul/blanco cuando el tiempo se acaba
+    color = (powerTimer < 2000 && Math.floor(Date.now()/250)%2===0) ? '#ffffff' : '#2121de';
+  } else if (g.mode === 'eaten') {
+    color = 'transparent'; // solo ojos visibles
+  } else {
+    color = g.color;
+  }
+
+  if (g.mode !== 'eaten') {
+    // Cuerpo: media circunferencia arriba + rectángulo + ondas abajo
+    ctx.fillStyle = color;
+    ctx.beginPath();
+    ctx.arc(x, y - r * 0.2, r, Math.PI, 0);             // cabeza semicircular
+    ctx.lineTo(x + r, y + r);                            // lado derecho
+
+    // Ondas inferiores (3 protuberancias)
+    const waves = 3;
+    const ww = (r * 2) / waves;
+    for (let i = waves; i > 0; i--) {
+      const wx = x - r + ww * i;
+      ctx.arc(wx - ww/2, y + r, ww/2, 0, Math.PI, true);
+    }
+
+    ctx.lineTo(x - r, y + r);                            // lado izquierdo
+    ctx.closePath();
+    ctx.fill();
+  }
+
+  // Ojos blancos
+  if (g.mode !== 'frightened') {
+    [-0.35, 0.35].forEach(offset => {
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath();
+      ctx.ellipse(x + offset * r, y - r * 0.25, r*0.22, r*0.27, 0, 0, Math.PI*2);
+      ctx.fill();
+
+      // Pupila (se mueve con la dirección)
+      ctx.fillStyle = '#0000ff';
+      ctx.beginPath();
+      ctx.arc(x + offset*r + g.dx*r*0.1, y - r*0.25 + g.dy*r*0.1, r*0.1, 0, Math.PI*2);
+      ctx.fill();
+    });
+  } else {
+    // En modo asustado: ojos simples
+    ctx.fillStyle = '#fff';
+    ctx.beginPath();
+    ctx.arc(x - r*0.3, y - r*0.2, r*0.1, 0, Math.PI*2);
+    ctx.arc(x + r*0.3, y - r*0.2, r*0.1, 0, Math.PI*2);
+    ctx.fill();
+
+    // Boca en "W"
+    ctx.strokeStyle = '#ff8888';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.moveTo(x - r*0.5, y + r*0.15);
+    ctx.lineTo(x - r*0.25, y + r*0.35);
+    ctx.lineTo(x, y + r*0.15);
+    ctx.lineTo(x + r*0.25, y + r*0.35);
+    ctx.lineTo(x + r*0.5, y + r*0.15);
+    ctx.stroke();
+  }
+}
+
+/* ─────────────────────────────────────────────
+   23. HUD — actualiza los elementos del DOM
+   ──────────────────────────────────────────── */
+function updateHUD() {
+  document.getElementById('score-display').textContent = score;
+  document.getElementById('level-display').textContent = level;
+  document.getElementById('hi-display').textContent    = hiScore;
+  document.getElementById('lives-display').textContent = '●'.repeat(Math.max(lives, 0));
+}
+
+function updateHiTable() {
+  document.getElementById('hi-body').innerHTML =
+    `<tr><td>1</td><td>TÚ</td><td>${hiScore}</td></tr>`;
+}
+
+/* ─────────────────────────────────────────────
+   24. CONTROLES DE TECLADO
+   Flechas + WASD + P (pausa)
+   ──────────────────────────────────────────── */
+document.addEventListener('keydown', e => {
+  const map = {
+    ArrowUp:    {dx:0,dy:-1}, ArrowDown:  {dx:0,dy:1},
+    ArrowLeft:  {dx:-1,dy:0}, ArrowRight: {dx:1,dy:0},
+    w:{dx:0,dy:-1}, s:{dx:0,dy:1}, a:{dx:-1,dy:0}, d:{dx:1,dy:0},
+    W:{dx:0,dy:-1}, S:{dx:0,dy:1}, A:{dx:-1,dy:0}, D:{dx:1,dy:0},
+  };
+
+  if (e.key === 'p' || e.key === 'P') togglePause();
+
+  const dir = map[e.key];
+  if (dir) {
+    e.preventDefault(); // evita scroll de página
+    pac.nextDx = dir.dx;
+    pac.nextDy = dir.dy;
+  }
+});
+
+/* Controles táctiles (swipe) para móvil */
+let touchStartX = 0, touchStartY = 0;
+canvas.addEventListener('touchstart', e => {
+  touchStartX = e.touches[0].clientX;
+  touchStartY = e.touches[0].clientY;
+}, {passive:true});
+canvas.addEventListener('touchend', e => {
+  const dx = e.changedTouches[0].clientX - touchStartX;
+  const dy = e.changedTouches[0].clientY - touchStartY;
+  if (Math.abs(dx) > Math.abs(dy)) {
+    pac.nextDx = dx > 0 ? 1 : -1; pac.nextDy = 0;
+  } else {
+    pac.nextDx = 0; pac.nextDy = dy > 0 ? 1 : -1;
+  }
+}, {passive:true});
+
+/* ─────────────────────────────────────────────
+   25. PAUSA
+   ──────────────────────────────────────────── */
+function togglePause() {
+  if (gameState === 'playing') {
+    gameState = 'paused';
+    oTitle.textContent = 'PAUSA';
+    oMsg.textContent   = 'PRESIONA P PARA CONTINUAR';
+    document.getElementById('btn-overlay').textContent = '▶ CONTINUAR';
+    overlay.classList.remove('hidden');
+  } else if (gameState === 'paused') {
+    gameState = 'playing';
+    overlay.classList.add('hidden');
+    lastTime = performance.now();
+    animId = requestAnimationFrame(gameLoop);
+  }
+}
+
+/* ─────────────────────────────────────────────
+   26. BOTONES UI — todos los listeners
+   ──────────────────────────────────────────── */
+// Botón INICIO del panel lateral
+document.getElementById('btn-start').addEventListener('click', startGame);
+
+// Botón del overlay (jugar / continuar / jugar de nuevo)
+document.getElementById('btn-overlay').addEventListener('click', () => {
+  if (gameState === 'idle' || gameState === 'gameover') startGame();
+  else if (gameState === 'paused') togglePause();
+});
+
+// Botón PAUSA
+document.getElementById('btn-pause').addEventListener('click', togglePause);
+
+// Botón REINICIAR
+document.getElementById('btn-reset').addEventListener('click', () => {
+  if (animId) cancelAnimationFrame(animId);
+  gameState = 'idle';
+  score = 0; lives = 3; level = 1; powerTimer = 0;
+  oTitle.textContent = 'PAC-MAN';
+  oMsg.textContent   = 'PRESIONA INICIO PARA JUGAR';
+  document.getElementById('btn-overlay').textContent = '▶ JUGAR';
+  overlay.classList.remove('hidden');
+  updateHUD();
+  initMap(); initPac(); initGhosts();
+  render();
+});
+
+/* ─────────────────────────────────────────────
+   28. RESIZE — canvas ocupa el espacio disponible
+   Descuenta ~180px del panel lateral en desktop
+   ──────────────────────────────────────────── */
+function resizeCanvas() {
+  const sidePanelW = window.innerWidth > 640 ? 190 : 0;
+  const maxW = Math.min(window.innerWidth - sidePanelW - 48, 480);
+  CELL = Math.max(16, Math.floor(maxW / COLS));
+  canvas.width  = COLS * CELL;
+  canvas.height = ROWS * CELL;
+
+  if (gameState === 'playing' || gameState === 'paused') {
+    pac.px = pac.col * CELL + CELL/2;
+    pac.py = pac.row * CELL + CELL/2;
+    ghosts.forEach(g => { g.px = g.col * CELL + CELL/2; g.py = g.row * CELL + CELL/2; });
+  }
+  render();
+}
+
+window.addEventListener('resize', resizeCanvas);
+
+/* ── ARRANQUE INICIAL ── */
+initMap(); initPac(); initGhosts();
+resizeCanvas();
+
+</script>
+</body>
+</html>
